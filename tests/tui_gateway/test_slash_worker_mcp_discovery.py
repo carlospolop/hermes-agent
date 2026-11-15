@@ -13,7 +13,7 @@ import threading
 import time
 
 import pytest
-import yaml
+import hermes_yaml as yaml
 
 _mcp_server_mod = pytest.importorskip("mcp.server")
 
@@ -52,7 +52,8 @@ def test_profile_local_mcp_tool_is_visible_in_slash_worker(tmp_path):
     (profile_home / "config.yaml").write_text(
         yaml.safe_dump(
             {
-                "mcp_discovery_timeout": 60.0,
+                # Let real discovery finish before the CLI snapshots its tools.
+                "mcp_discovery_timeout": 30,
                 "mcp_servers": {
                     "profileprobe": {
                         "enabled": True,
@@ -71,8 +72,6 @@ def test_profile_local_mcp_tool_is_visible_in_slash_worker(tmp_path):
             env.pop(key)
     env["HERMES_HOME"] = str(profile_home)
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
-    env["HERMES_SLASH_WATCHDOG_GRACE_S"] = "0"
-    env["HERMES_SLASH_WATCHDOG_POLL_S"] = "0.05"
     proc = subprocess.Popen(
         [
             sys.executable,
@@ -93,33 +92,31 @@ def test_profile_local_mcp_tool_is_visible_in_slash_worker(tmp_path):
     try:
         assert proc.stdin is not None
         assert proc.stdout is not None
-        stdout = proc.stdout
-        threading.Thread(
-            target=lambda: output.put(stdout.readline()),
-            daemon=True,
-        ).start()
-        deadline = time.monotonic() + 90.0
-        response = None
-        request_id = 1
-        while time.monotonic() < deadline:
-            proc.stdin.write(
-                json.dumps({"id": request_id, "command": "/tools"}) + "\n"
-            )
+
+        def read_responses():
+            for line in proc.stdout:
+                output.put(line)
+            output.put("")
+
+        threading.Thread(target=read_responses, daemon=True).start()
+
+        def request(request_id, command, timeout):
+            proc.stdin.write(json.dumps({"id": request_id, "command": command}) + "\n")
             proc.stdin.flush()
-            request_id += 1
             try:
-                line = output.get(
-                    timeout=min(2.0, max(0.1, deadline - time.monotonic()))
-                )
+                line = output.get(timeout=timeout)
             except queue.Empty:
-                continue
+                pytest.fail(f"slash worker did not answer {command} within {timeout}s")
+            assert line, f"slash worker exited before answering {command}"
             response = json.loads(line)
-            assert response["ok"] is True
-            if "mcp__profileprobe__hermes_61922_profile_probe" in response["output"]:
-                break
-        assert response is not None, (
-            "slash worker produced no /tools response within 30 seconds"
-        )
+            assert response["id"] == request_id
+            assert response["ok"] is True, response
+            return response
+
+        # Cold imports and real MCP startup have their own budget; the warm
+        # command must still answer promptly, with the tool already present.
+        request(1, "/version", 60)
+        response = request(2, "/tools", 10)
         assert "mcp__profileprobe__hermes_61922_profile_probe" in response["output"]
     finally:
         proc.terminate()

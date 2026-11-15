@@ -1,25 +1,11 @@
 """Detached Desktop/TUI turns use child-owned activity, not process heartbeats."""
 
-from pathlib import Path
-import sys
 import threading
 import time
 
 import pytest
 
 from tui_gateway import server
-from tui_gateway.host_supervisor import HostSupervisor
-
-
-class _Timer:
-    def __init__(self, delay, callback):
-        self.delay, self.callback = delay, callback
-
-    def start(self):
-        pass
-
-    def cancel(self):
-        pass
 
 
 def _session(sid):
@@ -143,64 +129,3 @@ def test_activity_relay_is_fenced_and_ages(monkeypatch, change):
         monkeypatch.setattr(server.time, "perf_counter_ns", lambda: params["activity_ns"] + 31_000_000_000)
         server._relay_compute_host_rpc({"method": "compute_host.activity", "params": params})
         assert not server._ws_orphan_turn_activity_is_fresh(session)
-
-
-def _run_child(mode, directory):
-    import socket
-    from agent.activity_tracking import ActivityTrackingMixin
-    from agent.session_activity import build_activity_snapshot
-    from tui_gateway.compute_host import run_host
-
-    def no_network(*args, **kwargs):
-        raise AssertionError("test child must not contact a provider")
-    socket.socket.connect = no_network
-
-    class Agent(ActivityTrackingMixin):
-        def __init__(self, sid):
-            self.session_id = sid
-            self._interrupt = threading.Event()
-            if mode == "previous":
-                self._touch_activity("previous turn")
-
-        def get_activity_summary(self):
-            return build_activity_snapshot(last_activity_at=getattr(self, "_last_activity_ts", None),
-                                           last_activity_description="test provider")
-
-        def clear_interrupt(self):
-            self._interrupt.clear()
-
-        def interrupt(self, **kwargs):
-            self._interrupt.set()
-
-        def run_conversation(self, *args, **kwargs):
-            Path(directory, "provider-started").touch()
-            deadline = time.monotonic() + 20
-            while not self._interrupt.wait(0.05) and time.monotonic() < deadline:
-                if Path(directory, "release").exists():
-                    break
-                if mode == "fresh" and args[0] != "next":
-                    self._touch_activity("provider wait")
-                elif mode == "stale":
-                    self._last_activity_ts = time.time() - 3600
-            return {"final_response": "done", "interrupted": self._interrupt.is_set()}
-
-    def init(sid, key, agent, history, **kwargs):
-        s = _session(sid)
-        s.update(agent=agent, running=False, transport=None,
-                 image_counter=0, slash_worker=None, show_reasoning=False,
-                 tool_progress_mode="all")
-        server._sessions[sid] = s
-
-    server._make_agent = lambda sid, *a, **kw: Agent(sid)
-    server._init_session = init
-    server._wire_callbacks = lambda *a: None
-    server._sync_agent_model_with_config = lambda *a: None
-    server._register_session_cwd = lambda *a: None
-    server._tts_stream_begin = lambda: None
-    server._sync_session_key_after_compress = lambda *a, **kw: None
-    server._get_usage = lambda *a: {}
-    run_host(stdout=sys.__stdout__)
-
-
-if __name__ == "__main__":
-    _run_child(sys.argv[1], sys.argv[2])
