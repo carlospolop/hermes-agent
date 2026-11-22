@@ -128,7 +128,6 @@ describe('ConfigSettings autosave', () => {
       vi.useRealTimers()
     }
   }, 60_000)
-  })
 
   it('threads the "Applies to" request scope into both the config read and the autosave write', async () => {
     // #118432: the request scope is the concrete profile the page displays

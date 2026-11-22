@@ -202,7 +202,6 @@ describe('parseMarkdownIntoBlocksCached', () => {
       }
     }
   }, 120_000)
-  }, 30_000)
 
   it('falls back to the raw text block when the lexer throws instead of crashing the thread (#80621)', () => {
     // The cached splitter feeds the whole transcript renderer; an unhandled
