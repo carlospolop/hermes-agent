@@ -258,11 +258,10 @@ class TestInPlaceAntiGrowthGuard:
 
     def test_in_place_refuses_mutating_growing_compressor(self):
         """The guard compares against the immutable pre-dispatch snapshot."""
-        from hermes_state import SessionDB
         from agent.conversation_compression import compress_context
 
         with tempfile.TemporaryDirectory() as tmp:
-            db = SessionDB(db_path=Path(tmp) / "t.db")
+            db = storage_handle(Path(tmp))
             sid = "20260831_antigrow_mutating"
             _seed(db, sid, "grow-mutating")
             agent = _make_agent(db, sid, in_place=True)
@@ -288,16 +287,15 @@ class TestInPlaceAntiGrowthGuard:
             assert compressed == expected
             assert messages == expected
             assert getattr(agent, "_last_compaction_in_place", False) is False
-            reloaded = db.get_messages_as_conversation(sid)
+            reloaded = conversation(db, sid)
             assert [m["content"] for m in reloaded] == [f"msg {i}" for i in range(8)]
 
     def test_in_place_refuses_equal_size_compression(self):
         """A rewrite that saves no tokens is not a successful compaction."""
-        from hermes_state import SessionDB
         from agent.conversation_compression import compress_context
 
         with tempfile.TemporaryDirectory() as tmp:
-            db = SessionDB(db_path=Path(tmp) / "t.db")
+            db = storage_handle(Path(tmp))
             sid = "20260831_antigrow_equal"
             _seed(db, sid, "equal")
             agent = _make_agent(db, sid, in_place=True)
@@ -314,7 +312,7 @@ class TestInPlaceAntiGrowthGuard:
 
             assert compressed == messages
             assert getattr(agent, "_last_compaction_in_place", False) is False
-            reloaded = db.get_messages_as_conversation(sid)
+            reloaded = conversation(db, sid)
             assert [m["content"] for m in reloaded] == [f"msg {i}" for i in range(8)]
 
     def test_in_place_salvages_near_break_even_growth(self):
