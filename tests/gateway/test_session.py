@@ -1477,7 +1477,7 @@ class TestGatewaySessionDbRecovery:
         )
 
         entry = store.get_or_create_session(source)
-        row = store._db.get_session(entry.session_id)
+        row = session_row(store.persistence, entry.session_id)
 
         assert row["session_key"] == entry.session_key
         assert row["chat_id"] == "chat-1"
@@ -1518,19 +1518,14 @@ class TestGatewaySessionDbRecovery:
         store = SessionStore(sessions_dir=tmp_path, config=config)
         entry = store.get_or_create_session(source)
         store.append_to_transcript(entry.session_id, {"role": "user", "content": "recover me"})
-        store._db.end_session(entry.session_id, "agent_close")
+        store.persistence.sessions.end(entry.session_id, "agent_close")
         (tmp_path / "sessions.json").unlink()
 
         recovered_store = SessionStore(sessions_dir=tmp_path, config=config)
         recovered = recovered_store.get_or_create_session(source)
         assert recovered.session_id == entry.session_id
 
-        recovered_store._db.end_session(recovered.session_id, "session_reset")
-        recovered_store._db._conn.execute(
-            "UPDATE sessions SET ended_at = ?, end_reason = ? WHERE id = ?",
-            (1.0, "session_reset", recovered.session_id),
-        )
-        recovered_store._db._conn.commit()
+        recovered_store.persistence.sessions.end(recovered.session_id, "session_reset")
         # state.db is authoritative in current Hermes; the JSON mirror may
         # legitimately remain absent after recovery.
         (tmp_path / "sessions.json").unlink(missing_ok=True)

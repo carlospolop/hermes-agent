@@ -572,6 +572,9 @@ async def test_session_hygiene_turn_hold_budget_abandons_streaming_wait(
     runner._pending_messages = {}
     runner._pending_approvals = {}
     runner._session_db = SimpleNamespace(_db=fake_db)
+    handle = MagicMock()
+    handle.messages.read_compression_cooldown.return_value = None
+    monkeypatch.setattr(GatewayRunner, "persistence", handle)
     runner._is_user_authorized = lambda _source: True
     runner._set_session_env = lambda _context: None
     runner._run_agent = AsyncMock(
@@ -645,17 +648,17 @@ async def test_session_hygiene_turn_hold_budget_abandons_streaming_wait(
     ), f"turn-hold must send deferral notice, got: {sent_contents}"
 
     # Behavior witness 2: turn-hold must NOT advance the failure STREAK.
-    fake_db.get_compression_failure_cooldown.assert_called()
+    handle.messages.read_compression_cooldown.assert_called()
     # The escalating ladder (x1, x3, x9) is reserved for real failures via
     # _hygiene_cooldown_for_failure -> increment_hygiene_failure_streak.
     # The turn-hold path records only a flat, non-escalating retry-after
     # (spacing out re-attempts so sustained traffic does not spawn and
     # cancel a fresh compressor every turn) and must never touch the streak.
-    assert not fake_db.increment_hygiene_failure_streak.called, \
+    assert not handle.coordination.increment_hygiene_failure_streak.called, \
         "turn-hold must not advance the failure streak"
-    assert fake_db.record_compression_failure_cooldown.called, \
+    assert handle.messages.record_compression_cooldown.called, \
         "turn-hold must record the flat retry-after spacing"
-    _th_args = fake_db.record_compression_failure_cooldown.call_args[0]
+    _th_args = handle.messages.record_compression_cooldown.call_args[0]
     import time as _time_mod
     _th_retry = _th_args[1] - _time_mod.time()
     assert _th_retry <= 120, (
@@ -1254,7 +1257,6 @@ async def test_hygiene_does_not_wait_ceiling_after_fence_cancel(
     """Once the commit fence is cancelled, the host must stop extending the
     wait — even if the shielded worker is still alive and touching progress.
     """
-    from hermes_state import SessionDB
 
     worker_started = threading.Event()
     release_worker = threading.Event()
@@ -1294,9 +1296,9 @@ async def test_hygiene_does_not_wait_ceiling_after_fence_cancel(
                 time.sleep(0.02)
             return (messages, None)
 
-    db = SessionDB(db_path=tmp_path / "state.db")
+    db = open_persistence(profile_scope(home=tmp_path))
     try:
-        db.create_session(session_id, "telegram")
+        seed_session(db, session_id, "telegram")
         runner, adapter, event = _make_cooldown_runner(
             monkeypatch, tmp_path, HungAfterFenceCancelAgent, db, session_id
         )
@@ -1316,8 +1318,8 @@ async def test_hygiene_does_not_wait_ceiling_after_fence_cancel(
             "must not extend toward the 600s ceiling (#96953)"
         )
         assert runner._run_agent.await_count == 1
-        state = db.get_compression_failure_cooldown(session_id)
-        assert state is not None and state["remaining_seconds"] > 0
+        state = db.messages.read_compression_cooldown(session_id, time.time())
+        assert state is not None and state.until > time.time()
         assert not any(
             "took too long" in s["content"] for s in adapter.sent
         ), "fence-cancel is not a summary-model timeout; no timeout toast"
@@ -1368,7 +1370,6 @@ def test_hygiene_unwind_records_cooldown(monkeypatch, tmp_path):
     ``except BaseException`` used to revoke the fence and re-raise with no
     cooldown, so the next turn after /restart re-triggered hygiene immediately.
     """
-    from hermes_state import SessionDB
 
     session_id = "sess-unwind"
 
@@ -1382,9 +1383,9 @@ def test_hygiene_unwind_records_cooldown(monkeypatch, tmp_path):
             self.shutdown_memory_provider = MagicMock()
             self.close = MagicMock()
 
-    db = SessionDB(db_path=tmp_path / "state.db")
+    db = open_persistence(profile_scope(home=tmp_path))
     try:
-        db.create_session(session_id, "telegram")
+        seed_session(db, session_id, "telegram")
         runner, _adapter, _event = _make_cooldown_runner(
             monkeypatch, tmp_path, ShouldNotRunAgent, db, session_id
         )
@@ -1402,8 +1403,8 @@ def test_hygiene_unwind_records_cooldown(monkeypatch, tmp_path):
         runner._hmwa_hygiene_defer_cleanup.assert_called_once_with(
             attempt, "session hygiene unwind"
         )
-        state = db.get_compression_failure_cooldown(session_id)
-        assert state is not None and state["remaining_seconds"] > 0, (
+        state = db.messages.read_compression_cooldown(session_id, time.time())
+        assert state is not None and state.until > time.time(), (
             "hygiene unwind did not persist a cooldown; got "
             f"{state!r}"
         )
