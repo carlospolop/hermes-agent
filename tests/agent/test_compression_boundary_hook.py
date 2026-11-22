@@ -126,8 +126,8 @@ class TestCompressionBoundaryHook:
             ):
                 agent._compress_context(
                     [
-                        {"role": "user", "content": "request"},
-                        {"role": "assistant", "content": "long response"},
+                        {"role": "user", "content": "request " * 100},
+                        {"role": "assistant", "content": "long response " * 100},
                     ],
                     "sys",
                     approx_tokens=100,
