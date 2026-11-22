@@ -1077,24 +1077,14 @@ class TestScopedLockOwnerLabel:
         home = tmp_path / "profiles" / "lead-gen-outreach"
         assert status._profile_label_for_home(home) == "lead-gen-outreach"
 
-    def test_profile_label_for_docker_profile_home(self):
-        assert (
-            status._profile_label_for_home("/opt/data/profiles/zerocool")
-            == "zerocool"
-        )
+    def test_profile_label_for_docker_profile_home(self, tmp_path):
+        assert status._profile_label_for_home(tmp_path / "profiles" / "zerocool") == "zerocool"
 
-    def test_profile_label_for_root_home_is_default(self, monkeypatch):
-        monkeypatch.setenv("HERMES_HOME", "/opt/data")
-        # This host intentionally exposes /opt/data as a compatibility symlink
-        # to the paused socialops profile. On ordinary Docker/dev hosts it is
-        # the deployment root and must still resolve to the default label.
-        resolved = Path("/opt/data").resolve()
-        expected = (
-            resolved.name
-            if resolved.parent.name == "profiles" and resolved.name
-            else "default"
-        )
-        assert status._profile_label_for_home("/opt/data") == expected
+    def test_profile_label_for_root_home_is_default(self, monkeypatch, tmp_path):
+        root = tmp_path / "docker-root"
+        monkeypatch.setenv("HERMES_HOME", str(root))
+        monkeypatch.setattr(status, "_get_platform_default_hermes_home", lambda: root)
+        assert status._profile_label_for_home(root) == "default"
 
     def test_profile_label_for_unknown_layout_is_none(self, monkeypatch):
         monkeypatch.delenv("HERMES_HOME", raising=False)
@@ -1117,18 +1107,18 @@ class TestScopedLockOwnerLabel:
         assert status.scoped_lock_owner_label({"profile": "  "}) is None
         assert status.scoped_lock_owner_label({"profile": 42}) is None
 
-    def test_owner_label_ignores_invalid_profile_and_uses_home(self):
+    def test_owner_label_ignores_invalid_profile_and_uses_home(self, tmp_path):
         # An invalid persisted profile string must not block the safe
         # hermes_home fallback — attribution degrades, never corrupts.
         record = {
             "profile": "bad; rm -rf /",
-            "hermes_home": "/opt/data/profiles/zerocool",
+            "hermes_home": str(tmp_path / "profiles" / "zerocool"),
         }
         assert status.scoped_lock_owner_label(record) == "zerocool"
 
-    def test_owner_label_falls_back_to_hermes_home(self):
+    def test_owner_label_falls_back_to_hermes_home(self, tmp_path):
         # Locks written before the profile field existed still attribute.
-        record = {"pid": 559, "hermes_home": "/opt/data/profiles/zerocool"}
+        record = {"pid": 559, "hermes_home": str(tmp_path / "profiles" / "zerocool")}
         assert status.scoped_lock_owner_label(record) == "zerocool"
 
     def test_owner_label_none_for_legacy_and_malformed_records(self):
