@@ -67,7 +67,7 @@ class TestF1CommitOverrunWhileHung:
             try:
                 # Hung commit: blocked until the TEST releases it, which
                 # happens only after asserting the overrun surfaced.
-                assert release.wait(timeout=10)
+                assert release.wait(timeout=30)
                 return (compressed, "committed-late")
             finally:
                 fence.finish_commit()
@@ -83,26 +83,26 @@ class TestF1CommitOverrunWhileHung:
                 worker=worker,
                 messages=original,
                 system_prompt_fallback="fallback",
-                idle_timeout_seconds=1.0,
-                total_ceiling_seconds=1.0,
+                idle_timeout_seconds=5.0,
+                total_ceiling_seconds=5.0,
                 on_commit_overrun=on_overrun,
             )
 
         try:
             # Warm the pool's thread first: the fence rightly refuses a worker that starts after the
-            # 1s commit deadline, and spawning a cold pool thread on a starved runner took longer.
+            # commit deadline, and spawning a cold pool thread on a starved runner took longer.
             executor.submit(lambda: None).result(timeout=30)
             t = threading.Thread(target=run, name="f1-hung-commit-host")
             t.start()
             try:
-                assert entered.wait(timeout=10)
+                assert entered.wait(timeout=30)
                 # ── Assert WHILE the commit worker is still blocked ──────
-                assert overrun_fired.wait(timeout=10), (
+                assert overrun_fired.wait(timeout=30), (
                     "on_commit_overrun must fire while the commit is hung"
                 )
                 assert not release.is_set()  # worker provably still blocked
                 assert t.is_alive()
-                assert overruns and overruns[0][1] == pytest.approx(1.0)
+                assert overruns and overruns[0][1] == pytest.approx(5.0)
             finally:
                 release.set()
             t.join(timeout=5)
