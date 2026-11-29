@@ -12180,7 +12180,7 @@ def test_snapshot_restore_is_blocked_from_tui_worker():
             {
                 "id": "1",
                 "method": "slash.exec",
-                "params": {"command": "snapshot restore latest", "session_id": "sid"},
+                "params": {"command": "backup snapshot restore latest", "session_id": "sid"},
             }
         )
         dispatch_resp = server.handle_request(
@@ -12188,8 +12188,8 @@ def test_snapshot_restore_is_blocked_from_tui_worker():
                 "id": "2",
                 "method": "command.dispatch",
                 "params": {
-                    "arg": "restore latest",
-                    "name": "snapshot",
+                    "arg": "snapshot restore latest",
+                    "name": "backup",
                     "session_id": "sid",
                 },
             }
@@ -12203,7 +12203,7 @@ def test_snapshot_restore_is_blocked_from_tui_worker():
     )
     assert dispatch_resp["result"]["type"] == "exec"
     assert (
-        "/snapshot restore is blocked in the TUI" in dispatch_resp["result"]["output"]
+        "/backup snapshot restore is blocked in the TUI" in dispatch_resp["result"]["output"]
     )
 
 
