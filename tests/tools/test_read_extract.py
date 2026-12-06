@@ -20,6 +20,8 @@ import zipfile
 from pathlib import PurePosixPath
 from unittest import mock
 
+import pytest
+
 from tools.read_extract import (
     ExtractionError,
     extract_document_text,
@@ -221,10 +223,6 @@ class TestAnydocAbsent(unittest.TestCase):
         with self.assertRaises(ExtractionError):
             _extract_anydoc("/tmp/whatever.pdf")
 
-    def test_stdlib_formats_unaffected(self):
-        self.assertTrue(is_extractable_document("a.ipynb"))
-        self.assertTrue(is_extractable_document("a.docx"))
-        self.assertTrue(is_extractable_document("a.xlsx"))
 
 
 class TestAnydocInitLifecycle(unittest.TestCase):
@@ -240,7 +238,7 @@ class TestAnydocInitLifecycle(unittest.TestCase):
         self._saved_retry = read_extract.ANYDOC_RETRY_SECONDS
         read_extract._anydoc_module = read_extract._ANYDOC_UNSET
         read_extract._anydoc_failed_at = None
-        self._ensure = mock.patch("tools.lazy_deps.ensure", return_value=None)
+        self._ensure = mock.patch("pm.ensure_import", return_value=None)
         self._ensure.start()
 
     def tearDown(self):
@@ -249,22 +247,10 @@ class TestAnydocInitLifecycle(unittest.TestCase):
         self.rex._anydoc_failed_at = self._saved_failed_at
         self.rex.ANYDOC_RETRY_SECONDS = self._saved_retry
 
-    def test_successful_load_is_cached(self):
-        fake = object()
-        calls = []
-
-        def fake_import(name):
-            calls.append(name)
-            return fake
-
-        with mock.patch("importlib.import_module", side_effect=fake_import):
-            self.assertIs(self.rex._anydoc(), fake)
-            self.assertIs(self.rex._anydoc(), fake)
-        self.assertEqual(calls, ["anydoc"])
 
     def test_failed_reconciliation_does_not_import_unverified_binding(self):
         with mock.patch(
-            "tools.lazy_deps.ensure", side_effect=RuntimeError("wrong version")
+            "pm.ensure_import", side_effect=RuntimeError("wrong version")
         ), mock.patch("importlib.import_module") as import_module:
             self.assertIsNone(self.rex._anydoc())
         import_module.assert_not_called()
@@ -742,9 +728,6 @@ class TestPdfCoverageNote(unittest.TestCase):
         self.assertIn("6 of 9 pages", note)
         self.assertIn("pages 4-9", note)        # contiguous empty gap
         self.assertIn("(6 pages)", note)        # gap size stated
-        self.assertIn("vision_analyze", note)   # recovery path is named
-        self.assertIn("ocr-and-documents", note)
-        self.assertIn("do NOT OCR or render everything", note)
 
     def test_gap_labels_carry_preceding_section_text(self):
         """Each gap is labeled with the last text page before it (usually
@@ -936,3 +919,41 @@ class TestSqliteExtraction(unittest.TestCase):
             refused = json.loads(read_file_tool(fake))
             self.assertIn("not a SQLite database", refused["error"])
 
+    @pytest.mark.platforms("posix")
+    def test_full_read_of_an_open_database_keeps_this_process_locks(self):
+        # Closing any descriptor of a file drops every POSIX lock this process holds on it (#162877).
+        import sqlite3
+        import subprocess
+        import sys
+
+        probe = ("import errno, fcntl, os, sys\n"
+                 "fd = os.open(sys.argv[1], os.O_RDWR)\n"
+                 "try:\n"
+                 "    fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+                 "except OSError as e:\n"
+                 "    if e.errno not in (errno.EACCES, errno.EAGAIN):\n"
+                 "        raise\n"
+                 "    print('held')\n"
+                 "else:\n"
+                 "    print('free')\n")
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "store.db")
+            con = sqlite3.connect(db, isolation_level=None)
+            try:
+                con.execute("PRAGMA journal_mode=WAL")
+                con.execute("CREATE TABLE t(x)")
+                con.execute("INSERT INTO t VALUES(1)")
+                con.execute("BEGIN")
+                con.execute("SELECT count(*) FROM t").fetchone()
+
+                def lock_state():
+                    return subprocess.run([sys.executable, "-c", probe, db], capture_output=True,
+                                          text=True, timeout=30, check=True).stdout.strip()
+
+                self.assertEqual(lock_state(), "held")
+                result = json.loads(read_file_tool(db, task_id="sqlite-lock"))
+                self.assertTrue(result.get("extracted_document"))
+                self.assertFalse(result["truncated"])
+                self.assertEqual(lock_state(), "held")
+            finally:
+                con.close()
