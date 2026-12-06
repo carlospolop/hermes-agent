@@ -6,7 +6,7 @@ import time
 
 from agent.turn_context import _bind_turn_identity
 from run_agent import AIAgent
-from tools.process_registry import ProcessRegistry
+from terminal_backends.process_registry import ProcessRegistry
 from tools.terminal_tool import terminal_tool
 
 
@@ -35,7 +35,7 @@ def _wait_not_running(registry, session_id, timeout=30.0):
 
 
 def test_child_close_kills_only_its_processes(tmp_path, monkeypatch):
-    import tools.process_registry as processes
+    import terminal_backends.process_registry as processes
     registry = ProcessRegistry()
     monkeypatch.setattr(processes, "process_registry", registry)
     parent, child, sibling, unstarted = [_agent() for _ in range(4)]
@@ -63,7 +63,7 @@ def test_child_close_kills_only_its_processes(tmp_path, monkeypatch):
 
 
 def test_close_reclaims_processes_from_previous_turns(tmp_path, monkeypatch):
-    import tools.process_registry as processes
+    import terminal_backends.process_registry as processes
     registry = ProcessRegistry()
     monkeypatch.setattr(processes, "process_registry", registry)
     agent = _agent()

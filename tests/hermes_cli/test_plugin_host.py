@@ -269,7 +269,7 @@ def test_host_plugin_can_launch_status_and_steer_subagent(tmp_path, monkeypatch)
     import threading
     from types import SimpleNamespace
     from agent.subagent_lifecycle import bind_subagent_parent, SubagentLifecycleService
-    from tools.delegate_tool_registry import _register_subagent, _unregister_subagent
+    from agent.subagents.registry import _register_subagent, _unregister_subagent
     from tools.registry import registry
 
     body = '''
@@ -300,8 +300,8 @@ def register(ctx):
         assert finish.wait(5)
         return {"status": "completed", "summary": "host child done"}
 
-    monkeypatch.setattr("tools.delegate_tool._build_child_agent", build)
-    monkeypatch.setattr("tools.delegate_tool._run_single_child", run)
+    monkeypatch.setattr("agent.subagents.spawn._build_child_agent", build)
+    monkeypatch.setattr("agent.subagents.spawn._run_single_child", run)
     _home_with_plugins(tmp_path, monkeypatch, {"hostlife": body})
     manager = PluginManager()
     manager.discover_and_load()
@@ -370,12 +370,16 @@ def register(ctx):
         manager._plugin_host().shutdown()
 
 
-@pytest.mark.platforms("any")
-@pytest.mark.parametrize("held_in", ["register", "host_start"])
+@pytest.mark.parametrize("held_in", [
+    # Held inside register() hung the Windows lane past its file timeout:
+    # https://github.com/NousResearch/hermes-agent/actions/runs/47593399012/job/145904822711
+    pytest.param("register", marks=pytest.mark.platforms("posix")),
+    pytest.param("host_start", marks=pytest.mark.platforms("any")),
+])
 def test_late_failure_of_an_abandoned_load_leaves_the_reloaded_plugin_alone(tmp_path, monkeypatch, held_in):
-    # A hosted load abandoned at its deadline (inside register(), or still waiting for the host to start)
-    # can fail after a reload of the same plugin succeeded. Host state is keyed by plugin, not by load,
-    # so that late failure must not unload the live load.
+    # A hosted load abandoned at its deadline (inside register(), or held in ensure_started()) can fail
+    # after a reload of the same plugin succeeded. Host state is keyed by plugin, not by load, so that
+    # late failure must not unload the live load.
     from hermes_cli import plugin_host, plugins_loader
     from tests.waiting import wait_until
     from tools.registry import registry

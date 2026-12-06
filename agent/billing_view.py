@@ -230,7 +230,8 @@ def parse_org_fields(payload: dict[str, Any]) -> tuple[dict[str, Any], Optional[
 def billing_state_from_payload(payload: dict[str, Any], *, portal_url: Optional[str] = None) -> BillingState:
     """Map a raw ``/api/billing/state`` JSON dict into :class:`BillingState`."""
     org, can_change_plan_raw = parse_org_fields(payload)
-    bounds: dict[str, Any] = payload.get("bounds") if isinstance(payload.get("bounds"), dict) else {}
+    raw_bounds = payload.get("bounds")
+    bounds: dict[str, Any] = raw_bounds if isinstance(raw_bounds, dict) else {}
     presets = [p for p in map(parse_money, payload.get("chargePresets") or ()) if p is not None]
     return BillingState(
         logged_in=True,
@@ -327,7 +328,7 @@ def _dev_fixture_billing_state() -> Optional[BillingState]:
     if name == "logged-out":
         return BillingState(logged_in=False)
 
-    # Prod portal host (matches subscription_view._DEV_FIXTURE_PORTAL) + the /topup deep-link suffix.
+    # Prod portal host (matches subscription_view._DEV_FIXTURE_PORTAL) + the /billing topup deep-link suffix.
     common: dict[str, Any] = dict(
         logged_in=True, org_id="org_acme", org_slug="acme", org_name="Acme Inc", role="OWNER",
         balance_usd=Decimal("3.40"), cli_billing_enabled=True, min_usd=Decimal(5), max_usd=Decimal(500),
