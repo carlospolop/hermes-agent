@@ -5208,11 +5208,7 @@ def test_ws_orphan_reap_releases_resume_lock_before_slow_teardown(monkeypatch):
     scheduled = {}
     teardown_started = threading.Event()
     release_teardown = threading.Event()
-
-    # This module exercises real background threads. A prior test can leave a
-    # daemon callback finishing after its assertion; give this isolated test a
-    # fresh lifecycle lock so late cleanup cannot prevent the callback under
-    # test from reaching its teardown assertion.
+    # Isolate this test from late teardown in a previous daemon callback.
     monkeypatch.setattr(server, "_session_resume_lock", threading.Lock())
 
     class _Timer:
@@ -5230,9 +5226,7 @@ def test_ws_orphan_reap_releases_resume_lock_before_slow_teardown(monkeypatch):
     monkeypatch.setattr(server, "_WS_ORPHAN_REAP_GRACE_S", 0.01)
     monkeypatch.setattr(server.threading, "Timer", _Timer)
     monkeypatch.setattr(server, "_teardown_session", _slow_teardown)
-    # The reap's delegation check reads the session row from the launch store; open that handle
-    # before the timer fires so the wait below measures lock release, not a cold state.db open.
-    server._get_db()
+    server._get_db()  # Open before timing lock release, not during a cold state.db open.
     server._sessions["slow-orphan"] = _session(
         transport=server._detached_ws_transport,
         running=False,

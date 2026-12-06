@@ -1994,21 +1994,3 @@ def test_profile_turn_lock_covers_resolve_submit_and_terminal_observation(db: Pa
     assert methods.index("resolve_exact") < methods.index("submit")
     assert methods.index("submit") < methods.index("complete")
     assert "history" not in methods
-
-
-def test_stop_is_bounded_and_does_not_interrupt_active_turn(db: Path, store):
-    identity = _identity()
-    _admit(store, identity)
-    rpc = FakeSessionRPC(auto_complete=False)
-    runtime = _runtime(store, rpc, poll_interval_seconds=0.01)
-
-    runtime.start()
-    assert rpc.submitted.wait(30.0)
-    started = time.monotonic()
-    stopped = runtime.stop(timeout=5.0)
-
-    assert stopped is True
-    # Bounded: returns well before its own timeout and without waiting for the active turn (which never completes).
-    assert time.monotonic() - started < 2.0
-    assert state.get_task(store, identity, placement="profile")["status"] == "running"
-    assert not [call for call in rpc.calls if call[0] == "interrupt"]

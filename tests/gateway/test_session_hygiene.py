@@ -514,7 +514,7 @@ async def test_session_hygiene_turn_hold_budget_abandons_streaming_wait(
             while not release_worker.is_set():
                 if commit_fence is not None:
                     commit_fence.touch_progress()
-                time.sleep(0.01)
+                release_worker.wait(0.01)
             if commit_fence is not None and not commit_fence.begin_commit():
                 return (messages, None)
             try:

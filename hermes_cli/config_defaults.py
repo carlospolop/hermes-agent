@@ -1484,13 +1484,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
     "discord": {
         "require_mention": True,  # require @mention to respond in server channels
-        # Optional case-insensitive leading token required before any server-channel turn.
-        "wake_prefix": "",
+        "wake_prefix": "",  # optional case-insensitive leading server-channel token
         "free_response_channels": "",  # comma-separated channel IDs answered without mention
         "allowed_channels": "",  # if set, ONLY respond in these channel IDs (whitelist)
         "auto_thread": True,  # auto-create threads on @mention in channels (like Slack)
-        # Free-response channels reply inline by default; true also gives each top-level
-        # message in them its own thread (still mention-free). Env: DISCORD_FREE_RESPONSE_AUTO_THREAD.
+        # Free-response replies inline; true gives each top-level message a thread. Env: DISCORD_FREE_RESPONSE_AUTO_THREAD.
         "free_response_auto_thread": False,
         "thread_require_mention": False,  # require @mention in threads too (multi-bot threads)
         # Bot authors must type @thisbot to trigger a reply; Discord reply pings alone do not count.

@@ -3038,8 +3038,7 @@ def _salvage_or_refuse_grown_transcript(
     Compares like-for-like rough estimates; on non-shrink tries one mechanical salvage pass, else treats the
     attempt as a refused no-op. Returns ``(compressed, None)`` to proceed or ``(None, prompt)`` when refused
     (caller releases the lease)."""
-    # Anti-growth guard at the COMMIT SITE: never persist a compression that fails to shrink the transcript
-    # (observed: 379K -> 687K when the generated summary plus retained reasoning exceeded what it replaced).
+    # Commit-site anti-growth guard: never persist a non-shrinking compression (379K -> 687K observed).
     # Compare like-for-like (both rough estimates of the same message shape) so an "actual vs estimate"
     # measurement mismatch cannot produce a false verdict. The gateway has a rotation-path-only guard
     # (#83339), but in-place compaction commits inside this method via archive_and_compact — before the
@@ -3048,8 +3047,7 @@ def _salvage_or_refuse_grown_transcript(
     _rough_in = estimate_messages_tokens_rough(original_messages)
     _rough_out = estimate_messages_tokens_rough(compressed)
     if _rough_out >= _rough_in:
-        # Todo refresh and user-turn anchoring run after the compressor's own size check
-        # and can tip a break-even candidate; give it one mechanical salvage pass.
+        # Todo refresh and user-turn anchoring can tip a break-even candidate; try one salvage pass.
         from agent.context_compressor import salvage_grown_transcript
         _salvaged = salvage_grown_transcript(original_messages, compressed, budget=_rough_in)
         if _salvaged is not None:
@@ -3512,9 +3510,7 @@ def _commit_compaction(
             )
             if salvaged is None:
                 _restore_messages_snapshot(messages, original_messages)
-                return _CommitOutcome(
-                    compressed=messages, refused_prompt=_refused_sp, commit_started_at=commit_started_at
-                )
+                return _CommitOutcome(compressed=messages, refused_prompt=_refused_sp, commit_started_at=commit_started_at)
             compressed = salvaged
             # Publish memory only after every refusal gate, from the immutable pre-compression snapshot.
             # The engine's session-end reset nulls the in-flight attempt telemetry the success emit

@@ -27,6 +27,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from agent.memory_provider import spawn_context_thread
 from hermes_constants import get_hermes_home
 from utils import atomic_json_write, base_url_host_matches, base_url_hostname
 from agent.secret_scope import get_secret as _get_secret
@@ -427,7 +428,7 @@ def claude_code_oauth_refresh_lock(timeout_seconds: float = 30.0):
                     touch_acquired()
                     time.sleep(0.05)
 
-        heartbeat = threading.Thread(
+        heartbeat = spawn_context_thread(
             target=heartbeat_worker, name="claude-code-oauth-refresh-lock-heartbeat", daemon=True,
         )
         heartbeat.start()
