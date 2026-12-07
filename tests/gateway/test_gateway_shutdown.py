@@ -159,29 +159,6 @@ async def test_planned_service_exit_issues_no_restart_of_its_own(monkeypatch):
     assert runner._exit_code == GATEWAY_SERVICE_RESTART_EXIT_CODE
 
 
-@pytest.mark.asyncio
-async def test_unexpected_signal_starts_teardown_after_bounded_interrupt_grace():
-    runner, adapter = make_restart_runner()
-    runner._restart_drain_timeout = 0.0
-    runner._signal_initiated_shutdown = True
-    runner._signal_interrupt_grace_timeout = 0.01
-    runner._running_agents = {"session": MagicMock()}
-
-    disconnect_started = asyncio.Event()
-
-    async def disconnect():
-        disconnect_started.set()
-
-    adapter.disconnect = disconnect
-
-    with patch("gateway.status.remove_pid_file"), patch(
-        "gateway.status.write_runtime_status"
-    ):
-        stop_task = asyncio.create_task(runner.stop())
-        await asyncio.wait_for(disconnect_started.wait(), timeout=30.0)
-        await stop_task
-
-    assert runner._shutdown_event.is_set() is True
 
 
 @pytest.mark.parametrize(

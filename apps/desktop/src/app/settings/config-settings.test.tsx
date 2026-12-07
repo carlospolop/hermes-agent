@@ -217,11 +217,12 @@ describe.each([false, true])('ConfigSettings autosave, simplified mode %s', simp
   it('sends a later revert instead of diffing it away against the stale page-load baseline', async () => {
     getHermesConfigRecord.mockResolvedValue({ checkpoints: { enabled: false }, other: 'untouched' })
 
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+
     try {
       renderConfigSettings()
 
       const toggle = await screen.findByRole('switch', CHECKPOINTS)
-      vi.useFakeTimers({ shouldAdvanceTime: true })
 
       // Edit: flip checkpoints.enabled on, let the debounced autosave fire.
       toggle.click()
@@ -243,7 +244,7 @@ describe.each([false, true])('ConfigSettings autosave, simplified mode %s', simp
     } finally {
       vi.useRealTimers()
     }
-  }, 60_000)
+  })
 
   it('threads the "Applies to" request scope into both the config read and the autosave write', async () => {
     // #118432: the request scope is the concrete profile the page displays

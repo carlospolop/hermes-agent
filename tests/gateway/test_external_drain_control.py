@@ -271,6 +271,7 @@ class TestDrainStateMachine:
 
 
 class TestDrainWatcher:
+
     @pytest.mark.asyncio
     async def test_watcher_enters_then_exits_with_marker(self, home):
         runner, _ = _drain_runner()

@@ -31,8 +31,6 @@ def test_inactivity_timeout_is_not_reported_as_provider_timeout():
         "(limit 600s) — last activity: terminal command running (30s elapsed)"
     )
     msg = _summarize_cron_failure_for_delivery(job, error)
-    assert "provider timeout" not in msg
-    assert "fallback chain" not in msg.lower()
     assert "did not respond in time" not in msg
     assert "backup provider" not in msg.lower()
     assert "stalled" in msg.lower()

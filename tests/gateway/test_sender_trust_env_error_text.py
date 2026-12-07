@@ -62,3 +62,4 @@ def test_trust_env_false_keeps_the_real_api_error(tmp_path, monkeypatch, sender,
         assert " via http://127.0.0.1:1" in error and real_text not in error, error
     else:
         assert real_text in error, error
+

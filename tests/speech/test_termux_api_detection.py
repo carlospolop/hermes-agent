@@ -23,8 +23,6 @@ from __future__ import annotations
 import subprocess
 from types import SimpleNamespace
 
-import pytest
-
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -157,11 +155,6 @@ class TestDetectAudioEnvironmentTermuxFallback:
     """The point of the fix is that #31015 users with the binary on PATH
     no longer see the misleading 'Termux:API Android app is not installed'
     warning when the package-manager probe is inconclusive."""
-
-    @pytest.fixture(autouse=True)
-    def _not_a_container(self, monkeypatch):
-        """The test simulates Android Termux, not this host container."""
-        monkeypatch.setattr("hermes_constants.is_container", lambda: False)
 
     def test_inconclusive_probes_with_binary_does_not_emit_app_warning(
         self, monkeypatch
