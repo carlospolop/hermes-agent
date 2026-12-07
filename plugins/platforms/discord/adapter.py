@@ -1647,8 +1647,6 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordCommandSyncMixin, DiscordAuth
             return False, False
         if message.type not in {discord.MessageType.default, discord.MessageType.reply}:
             return False, False
-        if not self._discord_wake_prefix_admits(message):
-            return False, False
         self._refresh_live_gates()  # the bot branch never reaches _is_allowed_user's refresh
         role_authorized = False
         if is_automated_message(message):
@@ -4699,29 +4697,6 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordCommandSyncMixin, DiscordAuth
         """Return whether Discord channel messages require a bot mention."""
         return self._extra_or_env_flag("require_mention", "DISCORD_REQUIRE_MENTION", "true", truthy=False)
 
-    def _discord_wake_prefix(self) -> str:
-        """Optional textual channel wake prefix from profile YAML."""
-        extra = getattr(self.config, "extra", None)
-        return str(extra.get("wake_prefix") or "").strip() if isinstance(extra, dict) else ""
-
-    def _discord_wake_prefix_admits(self, message: Any) -> bool:
-        """Only guild messages are subject to the optional wake prefix."""
-        if getattr(message, "guild", None) is None:
-            return True
-        prefix = self._discord_wake_prefix()
-        return not prefix or self._starts_with_wake_prefix(message, prefix)
-
-    @staticmethod
-    def _starts_with_wake_prefix(message: Any, prefix: str) -> bool:
-        """Match a case-insensitive leading token, without trimming leading whitespace."""
-        content = str(getattr(message, "content", "") or "")
-        folded_content, folded_prefix = content.casefold(), prefix.casefold()
-        if not folded_content.startswith(folded_prefix):
-            return False
-        if len(content) == len(prefix):
-            return True
-        return not (content[len(prefix)].isalnum() or content[len(prefix)] == "_")
-
     def _discord_free_response_auto_thread(self) -> bool:
         """Free-response channels also auto-thread when opted in; default replies inline."""
         return self._extra_or_env_flag(
@@ -6937,12 +6912,6 @@ _YAML_WEBSOCKET_LIVENESS_KEYS = (
 )
 
 
-def _discord_wake_prefix_extra(discord_cfg: dict) -> dict:
-    """Seed a nonblank per-profile wake prefix without changing the environment."""
-    prefix = str(discord_cfg.get("wake_prefix") or "").strip()
-    return {"wake_prefix": prefix} if prefix else {}
-
-
 def _apply_yaml_config(yaml_cfg: dict, discord_cfg: dict) -> dict | None:
     """Translate ``config.yaml`` ``discord:`` keys into env vars (``apply_yaml_config_fn``).
     The adapter reads ``DISCORD_*`` via ``os.getenv()`` at ~50 sites, so this hook owns YAML→env;
@@ -6959,7 +6928,7 @@ def _apply_yaml_config(yaml_cfg: dict, discord_cfg: dict) -> dict | None:
     def _csv(value) -> str:
         return ",".join(str(v) for v in value) if isinstance(value, list) else str(value)
 
-    seeded_extra = _discord_wake_prefix_extra(discord_cfg)
+    seeded_extra = {}
     for key, env_key in _YAML_BOOL_ENV_KEYS:
         if key in discord_cfg:
             seeded_extra[key] = discord_cfg[key]  # original type: the shared-key loop seeds bools as bools
