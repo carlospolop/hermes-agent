@@ -92,3 +92,4 @@ class TestBrowserFamily:
         from plugins.browser.firecrawl.provider import FirecrawlBrowserProvider
 
         assert FirecrawlBrowserProvider().is_available() is False
+

@@ -995,8 +995,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # IPs / bounded CIDRs of reverse proxies trusted to supply X-Forwarded-Proto/-For. Loopback
         # always trusted; wildcards and /0 rejected (spoofing guard).
         "trusted_proxies": [],
-        # WebSocket keepalive (seconds), NON-loopback binds only: loopback always disables the
-        # protocol ping so an event-loop stall never kills a healthy local connection.
+        # WS keepalive (s), NON-loopback binds only (loopback never pings); fail after TWO missed pongs
+        # under the ~100 s tunnel cap (web_server_keepalive). Remote: 60/40. null or 0 = pings off.
         "ws_ping_interval": 20.0,
         "ws_ping_timeout": 20.0,
         # Grace (seconds) before a WS-orphaned gateway session is interrupted/reaped after its
@@ -1484,11 +1484,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
     "discord": {
         "require_mention": True,  # require @mention to respond in server channels
-        "wake_prefix": "",  # optional case-insensitive leading server-channel token
         "free_response_channels": "",  # comma-separated channel IDs answered without mention
         "allowed_channels": "",  # if set, ONLY respond in these channel IDs (whitelist)
         "auto_thread": True,  # auto-create threads on @mention in channels (like Slack)
-        # Free-response replies inline; true gives each top-level message a thread. Env: DISCORD_FREE_RESPONSE_AUTO_THREAD.
+        # Free-response channels reply inline by default; true also gives each top-level
+        # message in them its own thread (still mention-free). Env: DISCORD_FREE_RESPONSE_AUTO_THREAD.
         "free_response_auto_thread": False,
         "thread_require_mention": False,  # require @mention in threads too (multi-bot threads)
         # Bot authors must type @thisbot to trigger a reply; Discord reply pings alone do not count.

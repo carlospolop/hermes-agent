@@ -68,7 +68,7 @@ class TestF1CommitOverrunWhileHung:
             try:
                 # Hung commit: blocked until the TEST releases it, which
                 # happens only after asserting the overrun surfaced.
-                assert release.wait(timeout=30)
+                assert release.wait(timeout=10)
                 return (compressed, "committed-late")
             finally:
                 fence.finish_commit()
@@ -84,26 +84,26 @@ class TestF1CommitOverrunWhileHung:
                 worker=worker,
                 messages=original,
                 system_prompt_fallback="fallback",
-                idle_timeout_seconds=5.0,
-                total_ceiling_seconds=5.0,
+                idle_timeout_seconds=1.0,
+                total_ceiling_seconds=1.0,
                 on_commit_overrun=on_overrun,
             )
 
         try:
             # Warm the pool's thread first: the fence rightly refuses a worker that starts after the
-            # commit deadline, and spawning a cold pool thread on a starved runner took longer.
+            # 1s commit deadline, and spawning a cold pool thread on a starved runner took longer.
             executor.submit(lambda: None).result(timeout=30)
             t = threading.Thread(target=run, name="f1-hung-commit-host")
             t.start()
             try:
-                assert entered.wait(timeout=30)
+                assert entered.wait(timeout=10)
                 # ── Assert WHILE the commit worker is still blocked ──────
-                assert overrun_fired.wait(timeout=30), (
+                assert overrun_fired.wait(timeout=10), (
                     "on_commit_overrun must fire while the commit is hung"
                 )
                 assert not release.is_set()  # worker provably still blocked
                 assert t.is_alive()
-                assert overruns and overruns[0][1] == pytest.approx(5.0)
+                assert overruns and overruns[0][1] == pytest.approx(1.0)
             finally:
                 release.set()
             t.join(timeout=5)
@@ -446,10 +446,7 @@ class TestS3IdleChargedFromLastProgress:
     def test_silence_cannot_approach_double_idle_timeout(self):
         """Progress early in an interval must not extend silence to ~2x idle."""
         _drain_admission_slots()
-        # Keep the semantic margin (the old implementation waited roughly
-        # 2x idle) while leaving enough scheduler slack for this repository's
-        # heavily parallel per-file test runner on smaller CI/dev hosts.
-        idle = 1.0
+        idle = 0.4
         release = threading.Event()
 
         def worker(fence: CompressionCommitFence):
@@ -473,8 +470,8 @@ class TestS3IdleChargedFromLastProgress:
             release.set()
         assert prompt == "fb"
         # Old behavior waited a full interval from the CHECK (~2x idle ≈
-        # 2.05s+). New behavior times out ~idle after the last progress
-        # (~1.05s). Keep generous scheduler slack while still excluding ~2x.
+        # 0.85s+). New behavior times out ~idle after the last progress
+        # (~0.45s). Allow generous slack while still excluding ~2x.
         assert elapsed < idle * 1.8, (
             f"silence exceeded ~2x idle budget shape: {elapsed:.2f}s"
         )

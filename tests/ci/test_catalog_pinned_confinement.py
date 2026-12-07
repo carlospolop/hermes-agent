@@ -76,3 +76,4 @@ SHA = "a" * 40
 def test_entry_fields_are_refused_before_use(entry, bad):
     verdict = fields.source_fields(entry)["BAD"]
     assert verdict.startswith(bad) if bad else verdict == ""
+

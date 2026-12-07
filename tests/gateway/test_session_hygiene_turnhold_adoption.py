@@ -239,11 +239,13 @@ async def test_turn_hold_keeps_admission_and_adopts_watermark_fenced_summary(
     runner = _build_runner(gateway_run, adapter, fake_db)
     handle = _install_handle(monkeypatch, gateway_run, fake_db)
 
+    started = time.monotonic()
     result = await asyncio.wait_for(runner._handle_message(_make_event()), timeout=15)
+    elapsed = time.monotonic() - started
 
-    # The dedicated #90845 regression pins the wall-clock turn-hold budget;
-    # this test owns the independent watermark-fenced adoption contract.
+    # #90845/#92318 invariant intact: the turn is released at the budget.
     assert result == "ok"
+    assert elapsed < 5.0, f"turn held for {elapsed:.1f}s despite the turn-hold budget"
     assert worker_started.is_set()
     assert runner._run_agent.await_count == 1
 
